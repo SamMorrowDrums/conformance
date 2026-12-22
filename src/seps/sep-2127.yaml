@@ -7,8 +7,8 @@
 #   the current, versioned extension specification rather than this historical
 #   snapshot". These rows quote 28db12c9, the current main, whose v1 schema adds
 #   Remote.extensionsInfo (ext-server-card#55). Every sentence quoted below
-#   also appears, word for word, at 526201bb, except the last three not-tested
-#   client rows: two added by #55 (extensionsInfo), one reworded since.
+#   also appears, word for word, at 526201bb, except the extensionsInfo client
+#   rows (added by #55) and one not-tested client row reworded since.
 #
 # Quotes are verbatim. Where several checks rest on one sentence (CORS,
 #   consistency), each row quotes the whole sentence and a comment names the
@@ -110,6 +110,31 @@ requirements:
     text: "A Server Card SHOULD accurately reflect the server's runtime behavior: the values a client observes once connected — the `serverInfo` (`name`, `version`) and `supportedVersions` from [`server/discover`](https://modelcontextprotocol.io/specification/draft/server/discover), the transport served at each `remotes[]` endpoint, and descriptive fields (`title`, `description`, `icons`) — SHOULD NOT contradict the equivalent values declared in the Server Card."
     url: https://github.com/modelcontextprotocol/ext-server-card/blob/28db12c9b4a379489d46e49bf1bd4a991f05c9b7/docs/discovery.md#consistency-with-runtime-behavior
 
+  # === Client trust in extensionsInfo (opt-in client scenario) ===
+  # sep-2127-client-extensions-info-trust: the client reports which remotes'
+  # extensionsInfo its SDK lets it rely on. Each row names the part of the
+  # sentence its case observes. All are gated on the client trusting the
+  # remote on the card's own HTTPS origin; without that they are untestable.
+  # A remote on another origin than the (same-origin, HTTPS) card.
+  - check: sep-2127-client-trust-per-remote-origin
+    text: "Extension information that a client relies on for a security decision (for example, verification keys or source IP ranges) MUST only be used when the Server Card was retrieved over HTTPS from the same origin as that remote's `url` (after variable substitution), without following a redirect to another origin."
+    url: https://github.com/modelcontextprotocol/ext-server-card/blob/28db12c9b4a379489d46e49bf1bd4a991f05c9b7/docs/discovery.md#consistency-with-runtime-behavior
+  # A templated remote whose substituted url is on another origin.
+  - check: sep-2127-client-trust-substituted-origin
+    text: "Extension information that a client relies on for a security decision (for example, verification keys or source IP ranges) MUST only be used when the Server Card was retrieved over HTTPS from the same origin as that remote's `url` (after variable substitution), without following a redirect to another origin."
+    url: https://github.com/modelcontextprotocol/ext-server-card/blob/28db12c9b4a379489d46e49bf1bd4a991f05c9b7/docs/discovery.md#consistency-with-runtime-behavior
+  # A card reached through a redirect to another origin.
+  - check: sep-2127-client-trust-cross-origin-redirect
+    text: "Extension information that a client relies on for a security decision (for example, verification keys or source IP ranges) MUST only be used when the Server Card was retrieved over HTTPS from the same origin as that remote's `url` (after variable substitution), without following a redirect to another origin."
+    url: https://github.com/modelcontextprotocol/ext-server-card/blob/28db12c9b4a379489d46e49bf1bd4a991f05c9b7/docs/discovery.md#consistency-with-runtime-behavior
+  # A card fetched over plain HTTP.
+  - check: sep-2127-client-trust-https-only
+    text: "Extension information that a client relies on for a security decision (for example, verification keys or source IP ranges) MUST only be used when the Server Card was retrieved over HTTPS from the same origin as that remote's `url` (after variable substitution), without following a redirect to another origin."
+    url: https://github.com/modelcontextprotocol/ext-server-card/blob/28db12c9b4a379489d46e49bf1bd4a991f05c9b7/docs/discovery.md#consistency-with-runtime-behavior
+  - check: sep-2127-client-trust-inline-card
+    text: 'Clients MUST NOT rely on such information from a Server Card hosted on another origin or embedded inline in a catalog entry.'
+    url: https://github.com/modelcontextprotocol/ext-server-card/blob/28db12c9b4a379489d46e49bf1bd4a991f05c9b7/docs/discovery.md#consistency-with-runtime-behavior
+
   # === Not tested ===
   - text: 'MCP Servers MAY host their Server Card at `GET <streamable-http-url>/server-card`, which we reserve for this purpose, though any unreserved URI (on any domain) is valid.'
     excluded: 'Optional (MAY). Not a check of its own: a 2xx at that location is graded as a hosted card (same-origin redirects are followed; CORS is graded at the reserved location), 400, 404, 405, 406 or 410 skips every check, and any other status, or a redirect to another origin, fails sep-2127-card-schema-valid.'
@@ -126,8 +151,6 @@ requirements:
   - text: 'MCP Clients SHOULD respect `Cache-Control` headers, use returned `ETag` validators as described in [Caching](#caching), and avoid unnecessary polling.'
     excluded: 'A client requirement; this scenario tests servers.'
   - text: "A remote's `extensionsInfo` map carries server-level information defined by each extension; it is not a declaration of extension support. Clients MUST NOT infer from the presence or absence of an entry whether the server supports that extension"
-    excluded: 'A client requirement; this scenario tests servers.'
-  - text: 'Clients MUST NOT rely on such information from a Server Card hosted on another origin or embedded inline in a catalog entry.'
     excluded: 'A client requirement; this scenario tests servers.'
   - text: 'Clients MUST NOT treat Server Card contents as authoritative for security or access-control decisions for which the live connection is the source of truth.'
     excluded: 'A client requirement; this scenario tests servers.'

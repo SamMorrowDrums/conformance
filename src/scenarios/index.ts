@@ -12,6 +12,7 @@ import {
 import { InitializeScenario } from './client/initialize';
 import { SkillsNoPrefetchScenario } from './client/skills/no-prefetch';
 import { SkillsVerificationScenario } from './client/skills/verification';
+import { ServerCardExtensionsInfoTrustScenario } from './client/server-card/extensions-info-trust';
 import { ToolsCallScenario } from './client/tools_call';
 import { ElicitationClientDefaultsScenario } from './client/elicitation-defaults';
 import { SSERetryScenario } from './client/sse-retry';
@@ -381,8 +382,23 @@ export function registerScenario(name: string, scenario: Scenario): void {
   scenarios.set(name, scenario);
 }
 
+// Opt-in client scenarios: reachable with `--scenario`, but in no suite. Each
+// tests behaviour a client is not required to have (here, relying on
+// `extensionsInfo` at all), so a suite run would only grade its absence.
+const optInScenariosList: Scenario[] = [
+  new ServerCardExtensionsInfoTrustScenario()
+];
+
+const optInScenarios = new Map<string, Scenario>(
+  optInScenariosList.map((scenario) => [scenario.name, scenario])
+);
+
+export function listOptInScenarios(): string[] {
+  return Array.from(optInScenarios.keys());
+}
+
 export function getScenario(name: string): Scenario | undefined {
-  return scenarios.get(name);
+  return scenarios.get(name) ?? optInScenarios.get(name);
 }
 
 export function getClientScenario(name: string): ClientScenario | undefined {
@@ -525,7 +541,7 @@ export function getScenarioSpecVersions(
   name: string
 ): ScenarioSpecTag[] | undefined {
   const s =
-    scenarios.get(name) ??
+    getScenario(name) ??
     clientScenarios.get(name) ??
     clientScenariosForAuthorizationServer.get(name);
   if (!s) return undefined;

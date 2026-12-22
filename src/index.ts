@@ -18,6 +18,7 @@ import {
 } from './runner/authorization-server';
 import {
   listScenarios,
+  listOptInScenarios,
   listClientScenarios,
   listActiveClientScenarios,
   listPendingClientScenarios,
@@ -997,6 +998,13 @@ program
         const v = getScenarioSpecVersions(s);
         console.log(`  - ${s}${v ? ` [${v}]` : ''}`);
       });
+      if (!specVersionFilter) {
+        console.log('\nOpt-in client scenarios (in no suite; use --scenario):');
+        listOptInScenarios().forEach((s) => {
+          const v = getScenarioSpecVersions(s);
+          console.log(`  - ${s}${v ? ` [${v}]` : ''}`);
+        });
+      }
     }
 
     if (
