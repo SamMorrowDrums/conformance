@@ -64,6 +64,7 @@ import { SkillsDirectoryReadScenario } from './server/skills/directory';
 import { SkillsEnumerationScenario } from './server/skills/enumeration';
 import { SkillsManifestScenario } from './server/skills/manifest';
 import { ServerCardScenario } from './server/server-card';
+import { ServerCardAiCatalogScenario } from './server/server-card/ai-catalog';
 
 import {
   PromptsListScenario,
@@ -172,7 +173,8 @@ const pendingClientScenariosList: ClientScenario[] = [
   // SEP-2127 Server Card extension. Pending so a default run does not grade an
   // optional extension; targeted runs use
   // `npm start -- server --scenario sep-2127-server-card --url <server>`.
-  new ServerCardScenario()
+  new ServerCardScenario(),
+  new ServerCardAiCatalogScenario()
 ];
 
 // All client scenarios
@@ -233,6 +235,7 @@ const allClientScenariosList: ClientScenario[] = [
   // Server Card extension (SEP-2127). Hosting a card is optional (MAY): the
   // checks SKIP unless <url>/server-card answers 2xx.
   new ServerCardScenario(),
+  new ServerCardAiCatalogScenario(),
 
   // Prompts scenarios
   new PromptsListScenario(),

@@ -17,11 +17,17 @@
 # Scope: the card a server hosts at its reserved location. Hosting is a MAY, so
 #   a 2xx there is graded (same-origin redirects followed); 400, 404, 405, 406
 #   or 410 skips every check; any other status fails sep-2127-card-schema-valid
-#   (conformance#605). AI Catalog discovery (/.well-known/ai-catalog.json) is out
-#   of scope: it belongs to the AI Catalog specification, not to this extension.
+#   (conformance#605). A separate scenario covers the well-known AI Catalog
+#   envelope and the MCP entry subset defined by the extension.
 sep: 2127
 spec_url: https://github.com/modelcontextprotocol/ext-server-card/blob/28db12c9b4a379489d46e49bf1bd4a991f05c9b7/docs/discovery.md
 requirements:
+  - check: sep-2127-ai-catalog-envelope
+    text: 'An AI Catalog document is a JSON object that MUST contain the following members:'
+    url: https://github.com/Agent-Card/ai-catalog/blob/579333fa30f843e7573deab9e2b2aa6b1b28f2a2/specification/ai-catalog.md#top-level-structure
+  - check: sep-2127-ai-catalog-card-entries
+    text: 'The complete Server Card included inline; exactly one of `url` or `data` is used'
+    url: https://github.com/modelcontextprotocol/ext-server-card/blob/28db12c9b4a379489d46e49bf1bd4a991f05c9b7/docs/discovery.md#server-card-entries
   # === The card ===
   # The sentence introduces a code block holding the URL template
   # https://static.modelcontextprotocol.io/schemas/v1/<name>.schema.json

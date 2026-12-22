@@ -38,7 +38,7 @@ import type { RunContext } from '../../../connection';
 import { untestableCheck } from '../../untestable';
 import serverCardSchema from './server-card.schema.json';
 
-const SERVER_CARD_MEDIA_TYPE = 'application/mcp-server-card+json';
+export const SERVER_CARD_MEDIA_TYPE = 'application/mcp-server-card+json';
 /** Any browser origin the server does not know; CORS for cards must allow it. */
 const PROBE_ORIGIN = 'https://conformance-client.example';
 /** Statuses that mean no card is offered at the location. */
@@ -80,7 +80,7 @@ const SEMVER =
 const REVERSE_DNS_NAME = /^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/;
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json =>
+export const isObject = (v: unknown): v is Json =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** `<streamable-http-url>/server-card`: the path gains one segment; query and fragment are dropped. */
@@ -339,7 +339,7 @@ const META = Object.fromEntries(
 let validateCard:
   | (((card: unknown) => boolean) & { errors?: unknown })
   | undefined;
-function cardValidator() {
+export function cardValidator() {
   if (!validateCard) {
     const ajv = new Ajv2020({ allErrors: true, strict: false });
     addFormats(ajv);
@@ -571,11 +571,16 @@ Run this pending extension explicitly with \`--force\`. An all-skipped result do
     // --- Preflight: a browser sending If-None-Match always preflights (it is not a CORS-safelisted header) ---
     // Sent to the reserved location only. A browser that follows a redirect
     // also preflights the target; that second preflight is not graded here.
-    const preflightProblems = {
+    const preflightIds = [
+      'sep-2127-cors-preflight',
+      'sep-2127-cors-allow-methods',
+      'sep-2127-cors-allow-headers'
+    ] as const satisfies readonly CheckId[];
+    const preflightProblems: Record<(typeof preflightIds)[number], string[]> = {
       'sep-2127-cors-preflight': [],
       'sep-2127-cors-allow-methods': [],
       'sep-2127-cors-allow-headers': []
-    } satisfies Partial<Record<CheckId, string[]>>;
+    };
     let preError: string | undefined;
     for (const requested of [
       ['content-type', 'if-none-match'],
@@ -628,11 +633,7 @@ Run this pending extension explicitly with \`--force\`. An all-skipped result do
         preError = `OPTIONS ${requestedUrl} (${requestHeaders}) failed: ${errorText(e)}`;
       }
     }
-    for (const id of [
-      'sep-2127-cors-preflight',
-      'sep-2127-cors-allow-methods',
-      'sep-2127-cors-allow-headers'
-    ] as const) {
+    for (const id of preflightIds) {
       const problems = preflightProblems[id];
       if (problems.length) add(id, false, problems.join('; '));
       else if (preError) untestable(id, preError);
