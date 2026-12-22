@@ -51,7 +51,7 @@ describe('sep-2127-ai-catalog', () => {
 
   it('fails both/neither representations and rejects null inline data', async () => {
     const checks = await run(200, {
-      specVersion: '0.9',
+      specVersion: '1.0',
       entries: [
         { ...entry, url: '/card', data: null },
         entry,
@@ -70,7 +70,7 @@ describe('sep-2127-ai-catalog', () => {
   it('does not count an absent catalog or missing MCP entries as coverage', async () => {
     const absent = await run(404, null);
     expect(absent.map(({ status }) => status)).toEqual(['SKIPPED', 'SKIPPED']);
-    const unrelated = await run(200, { specVersion: '0.9', entries: [] });
+    const unrelated = await run(200, { specVersion: '1.0', entries: [] });
     expect(unrelated.map(({ status }) => status)).toEqual([
       'SUCCESS',
       'SKIPPED'
