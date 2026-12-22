@@ -257,9 +257,22 @@ const CHECKS = [
   [
     'sep-2127-if-none-match',
     'ServerCardIfNoneMatch',
-    'A request with If-None-Match set to that ETag gets 304 Not Modified',
+    'Matching If-None-Match validators get 304 Not Modified',
     'WARNING',
-    [REF_CACHING]
+    [
+      REF_CACHING,
+      {
+        id: 'RFC9110-If-None-Match',
+        url: 'https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.2'
+      }
+    ]
+  ],
+  [
+    'sep-2127-cors-revalidation',
+    'ServerCardCorsRevalidation',
+    'A cross-origin 304 revalidation response allows the browser origin',
+    'FAILURE',
+    [REF_CORS]
   ],
   [
     'sep-2127-consistent-transport',
@@ -346,6 +359,8 @@ export class ServerCardScenario implements ClientScenario {
   description = `SEP-2127 MCP Server Cards: the card a server hosts at its reserved location, and whether it agrees with the live server.
 
 **Optional feature:** servers MAY host a Server Card at \`GET <streamable-http-url>/server-card\`. A 2xx response there is a hosted card and is graded (same-origin redirects are followed); 400, 404, 405, 406 or 410 means the server does not offer one, and every check is SKIPPED. Any other status, or a redirect to another origin, fails \`sep-2127-card-schema-valid\`.
+
+Run this pending extension explicitly with \`--force\`. An all-skipped result does not verify Server Card support. Feature CI should read \`checks.json\` and require \`sep-2127-card-schema-valid\` to be SUCCESS rather than interpreting a zero exit code alone as coverage.
 
 **Server Implementation Requirements (for servers that host a card), from ext-server-card@28db12c9:**
 - MUST: the card validates against the v1 Server Card schema (\`$schema\`, \`name\`, \`version\`, \`description\`)
@@ -556,58 +571,72 @@ export class ServerCardScenario implements ClientScenario {
     // --- Preflight: a browser sending If-None-Match always preflights (it is not a CORS-safelisted header) ---
     // Sent to the reserved location only. A browser that follows a redirect
     // also preflights the target; that second preflight is not graded here.
-    let pre: Awaited<ReturnType<typeof request>> | undefined;
+    const preflightProblems = {
+      'sep-2127-cors-preflight': [],
+      'sep-2127-cors-allow-methods': [],
+      'sep-2127-cors-allow-headers': []
+    } satisfies Partial<Record<CheckId, string[]>>;
     let preError: string | undefined;
-    try {
-      pre = await request(requestedUrl, {
-        method: 'OPTIONS',
-        headers: {
-          origin: PROBE_ORIGIN,
-          'access-control-request-method': 'GET',
-          'access-control-request-headers': 'content-type, if-none-match'
+    for (const requested of [
+      ['content-type', 'if-none-match'],
+      ['if-none-match']
+    ]) {
+      const requestHeaders = requested.join(', ');
+      try {
+        const pre = await request(requestedUrl, {
+          method: 'OPTIONS',
+          headers: {
+            origin: PROBE_ORIGIN,
+            'access-control-request-method': 'GET',
+            'access-control-request-headers': requestHeaders
+          }
+        });
+        await pre.body.dump();
+        const origin = header(
+          pre.headers,
+          'access-control-allow-origin'
+        )?.trim();
+        if (
+          pre.statusCode < 200 ||
+          pre.statusCode >= 300 ||
+          (origin !== '*' && origin !== PROBE_ORIGIN)
+        ) {
+          preflightProblems['sep-2127-cors-preflight'].push(
+            `${requestHeaders}: HTTP ${pre.statusCode}, Access-Control-Allow-Origin ${JSON.stringify(origin ?? null)}`
+          );
         }
-      });
-      await pre.body.dump();
-    } catch (e) {
-      preError = `OPTIONS ${requestedUrl} failed: ${errorText(e)}`;
+        const methods = tokens(
+          header(pre.headers, 'access-control-allow-methods')
+        );
+        if (!methods.includes('get') && !methods.includes('*')) {
+          preflightProblems['sep-2127-cors-allow-methods'].push(
+            `${requestHeaders}: Access-Control-Allow-Methods does not include GET`
+          );
+        }
+        const allowed = tokens(
+          header(pre.headers, 'access-control-allow-headers')
+        );
+        const missing = requested.filter(
+          (name) => !allowed.includes(name) && !allowed.includes('*')
+        );
+        if (missing.length) {
+          preflightProblems['sep-2127-cors-allow-headers'].push(
+            `${requestHeaders}: Access-Control-Allow-Headers is missing ${missing.join(', ')}`
+          );
+        }
+      } catch (e) {
+        preError = `OPTIONS ${requestedUrl} (${requestHeaders}) failed: ${errorText(e)}`;
+      }
     }
-    if (!pre) {
-      untestable('sep-2127-cors-preflight', preError!);
-      untestable('sep-2127-cors-allow-methods', preError!);
-      untestable('sep-2127-cors-allow-headers', preError!);
-    } else {
-      const preOrigin = header(
-        pre.headers,
-        'access-control-allow-origin'
-      )?.trim();
-      const preOk =
-        pre.statusCode >= 200 &&
-        pre.statusCode < 300 &&
-        (preOrigin === '*' || preOrigin === PROBE_ORIGIN);
-      add(
-        'sep-2127-cors-preflight',
-        preOk,
-        `Preflight answered HTTP ${pre.statusCode} with Access-Control-Allow-Origin ${JSON.stringify(preOrigin ?? null)}`
-      );
-      const methods = tokens(
-        header(pre.headers, 'access-control-allow-methods')
-      );
-      add(
-        'sep-2127-cors-allow-methods',
-        methods.includes('get') || methods.includes('*'),
-        `Preflight Access-Control-Allow-Methods ${JSON.stringify(methods.join(', ') || null)} does not include GET`
-      );
-      const allowHeaders = tokens(
-        header(pre.headers, 'access-control-allow-headers')
-      );
-      const missing = ['content-type', 'if-none-match'].filter(
-        (h) => !allowHeaders.includes(h) && !allowHeaders.includes('*')
-      );
-      add(
-        'sep-2127-cors-allow-headers',
-        missing.length === 0,
-        `Preflight Access-Control-Allow-Headers ${JSON.stringify(allowHeaders.join(', ') || null)} does not include ${missing.join(' and ')}`
-      );
+    for (const id of [
+      'sep-2127-cors-preflight',
+      'sep-2127-cors-allow-methods',
+      'sep-2127-cors-allow-headers'
+    ] as const) {
+      const problems = preflightProblems[id];
+      if (problems.length) add(id, false, problems.join('; '));
+      else if (preError) untestable(id, preError);
+      else add(id, true, '');
     }
 
     // --- sep-2127-cache-control, sep-2127-etag, sep-2127-if-none-match (SHOULD) ---
@@ -635,22 +664,71 @@ export class ServerCardScenario implements ClientScenario {
         'sep-2127-if-none-match',
         'the card response has no ETag to revalidate'
       );
+      skip(
+        'sep-2127-cors-revalidation',
+        'The card response has no ETag to revalidate'
+      );
     } else {
       try {
         // Revalidated where the card is served (after same-origin redirects).
-        const again = await request(cardUrl, {
-          method: 'GET',
-          headers: { accept: SERVER_CARD_MEDIA_TYPE, 'if-none-match': etag }
-        });
-        await again.body.dump();
+        const validators = [etag];
+        const opaqueTag = etag.trim().replace(/^W\//, '');
+        if (/^"[\x21\x23-\x7e\x80-\xff]*"$/.test(opaqueTag)) {
+          const alternate = etag.startsWith('W/')
+            ? opaqueTag
+            : `W/${opaqueTag}`;
+          validators.push(alternate, `"conformance-other", ${alternate}`, '*');
+        }
+        const misses: string[] = [];
+        const corsMisses: string[] = [];
+        let revalidated = false;
+        for (const validator of validators) {
+          const again = await request(cardUrl, {
+            method: 'GET',
+            headers: {
+              accept: SERVER_CARD_MEDIA_TYPE,
+              origin: PROBE_ORIGIN,
+              'if-none-match': validator
+            }
+          });
+          await again.body.dump();
+          if (again.statusCode !== 304) {
+            misses.push(`${validator} returned HTTP ${again.statusCode}`);
+            if (validator === etag) break;
+            continue;
+          }
+          revalidated = true;
+          const origin = header(
+            again.headers,
+            'access-control-allow-origin'
+          )?.trim();
+          if (origin !== '*') {
+            corsMisses.push(
+              `${validator}: Access-Control-Allow-Origin was ${JSON.stringify(origin ?? null)}`
+            );
+          }
+        }
         add(
           'sep-2127-if-none-match',
-          again.statusCode === 304,
-          `If-None-Match ${etag} answered HTTP ${again.statusCode}, not 304`
+          misses.length === 0,
+          `Expected 304 for matching If-None-Match: ${misses.join('; ')}`
         );
+        if (revalidated) {
+          add(
+            'sep-2127-cors-revalidation',
+            corsMisses.length === 0,
+            corsMisses.join('; ')
+          );
+        } else {
+          skip('sep-2127-cors-revalidation', 'No 304 response to check');
+        }
       } catch (e) {
         untestable(
           'sep-2127-if-none-match',
+          `the revalidation GET failed: ${errorText(e)}`
+        );
+        untestable(
+          'sep-2127-cors-revalidation',
           `the revalidation GET failed: ${errorText(e)}`
         );
       }

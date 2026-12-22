@@ -74,6 +74,9 @@ requirements:
   - check: sep-2127-if-none-match
     text: 'Hosts SHOULD honor `If-None-Match` and return `304 Not Modified` when the selected representation has not changed.'
     url: https://github.com/modelcontextprotocol/ext-server-card/blob/28db12c9b4a379489d46e49bf1bd4a991f05c9b7/docs/discovery.md#caching
+  - check: sep-2127-cors-revalidation
+    text: 'Hosted Server Card endpoints MUST include appropriate CORS headers to allow browser-based clients.'
+    url: https://github.com/modelcontextprotocol/ext-server-card/blob/28db12c9b4a379489d46e49bf1bd4a991f05c9b7/docs/discovery.md#cors-requirements
 
   # === Consistency with Runtime Behavior ===
   # The transport of the remotes[] entry for the tested endpoint.

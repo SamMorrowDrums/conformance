@@ -71,7 +71,11 @@ const CACHE_VARIANTS = {
 
 const CORS_VARIANTS = {
   origin403: 'rejectForeign',
-  corswithorigin: 'withOrigin'
+  corswithorigin: 'withOrigin',
+  corsmissing304: 'missing304',
+  corsbrokenpreflight: 'brokenPreflight',
+  corsecho: 'echo',
+  exactetag: 'exactETag'
 } as const;
 
 const DISCOVER: [string, object][] = [
@@ -106,12 +110,7 @@ for (const [prefix, serverInfo] of DISCOVER) {
   });
 }
 
-/**
- * CORS behaviour of the card GET: 'always' sends the headers on every response;
- * 'withOrigin' only when the request carries an Origin; 'rejectForeign' answers
- * 403 to a foreign Origin (and sends the headers otherwise).
- */
-type CardCors = 'always' | 'withOrigin' | 'rejectForeign';
+type CardCors = 'always' | (typeof CORS_VARIANTS)[keyof typeof CORS_VARIANTS];
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 /** Serve a card at /<prefix>/mcp/server-card with the CORS and caching headers the spec asks for. */
@@ -125,11 +124,17 @@ function serveCard(
 ) {
   const path = `/${prefix}/mcp/server-card`;
   const etag = `"sep-2127-${prefix}"`;
-  app.options(path, (_req, res) => {
+  app.options(path, (req, res) => {
+    const requested = req.get('access-control-request-headers') ?? '';
     res.set({
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET',
-      'Access-Control-Allow-Headers': 'Content-Type, If-None-Match'
+      'Access-Control-Allow-Headers':
+        cors === 'echo'
+          ? requested
+          : cors === 'brokenPreflight' && requested === 'if-none-match'
+            ? 'Content-Type'
+            : 'Content-Type, If-None-Match'
     });
     res.sendStatus(204);
   });
@@ -150,14 +155,16 @@ function serveCard(
       });
     }
     res.set({ 'Cache-Control': cacheControl, ETag: etag });
-    if (req.get('if-none-match') === etag) {
+    if (cors === 'exactETag' ? req.get('if-none-match') === etag : req.fresh) {
+      if (cors === 'missing304')
+        res.removeHeader('Access-Control-Allow-Origin');
       res.status(304).end();
       return;
     }
     const origin = `${req.protocol}://${req.get('host')}`;
     res
       .type('application/mcp-server-card+json')
-      .send(JSON.stringify(card(origin)));
+      .end(JSON.stringify(card(origin)));
   });
 }
 

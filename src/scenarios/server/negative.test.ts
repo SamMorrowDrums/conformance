@@ -546,7 +546,7 @@ describe('Server scenario negative tests', () => {
 
     it('passes every check against a correct card that agrees with server/discover', async () => {
       const checks = await run(`${base}/good/mcp`);
-      expect(checks.length).toBe(17);
+      expect(checks.length).toBe(18);
       for (const c of checks)
         expect([c.id, c.status]).toEqual([c.id, 'SUCCESS']);
       expect(takeWireViolations().violations).toEqual([]);
@@ -554,7 +554,7 @@ describe('Server scenario negative tests', () => {
 
     it('passes every check with a trailing slash on the server URL', async () => {
       const checks = await run(`${base}/good/mcp/`);
-      expect(checks.length).toBe(17);
+      expect(checks.length).toBe(18);
       for (const c of checks)
         expect([c.id, c.status]).toEqual([c.id, 'SUCCESS']);
       takeWireViolations();
@@ -575,6 +575,25 @@ describe('Server scenario negative tests', () => {
       }
       expect(statusOf(checks, 'sep-2127-cache-control')).toBe('WARNING');
       expect(checks.some((c) => c.status === 'SKIPPED')).toBe(false);
+      takeWireViolations();
+    }, 15000);
+
+    it('checks browser revalidation independently of the 304 status', async () => {
+      const checks = await run(`${base}/corsmissing304/mcp`);
+      expect(statusOf(checks, 'sep-2127-cors-allow-origin')).toBe('SUCCESS');
+      expect(statusOf(checks, 'sep-2127-if-none-match')).toBe('SUCCESS');
+      expect(statusOf(checks, 'sep-2127-cors-revalidation')).toBe('FAILURE');
+      takeWireViolations();
+    }, 15000);
+
+    it('covers validator variants and the single-header preflight', async () => {
+      const exact = await run(`${base}/exactetag/mcp`);
+      expect(statusOf(exact, 'sep-2127-if-none-match')).toBe('WARNING');
+      expect(statusOf(exact, 'sep-2127-cors-revalidation')).toBe('SUCCESS');
+      const broken = await run(`${base}/corsbrokenpreflight/mcp`);
+      expect(statusOf(broken, 'sep-2127-cors-allow-headers')).toBe('FAILURE');
+      const echo = await run(`${base}/corsecho/mcp`);
+      expect(statusOf(echo, 'sep-2127-cors-allow-headers')).toBe('SUCCESS');
       takeWireViolations();
     }, 15000);
 
@@ -630,7 +649,7 @@ describe('Server scenario negative tests', () => {
 
     it('skips, not fails, when a no-card server rejects the probe Origin', async () => {
       const checks = await run(`${base}/originguard/mcp`);
-      expect(checks.length).toBe(17);
+      expect(checks.length).toBe(18);
       expect(checks.every((c) => c.status === 'SKIPPED')).toBe(true);
     }, 15000);
 
@@ -701,7 +720,7 @@ describe('Server scenario negative tests', () => {
         'gone'
       ]) {
         const checks = await run(`${base}/${p}/mcp`);
-        expect(checks.length).toBe(17);
+        expect(checks.length).toBe(18);
         expect(checks.every((c) => c.status === 'SKIPPED')).toBe(true);
       }
     }, 15000);
@@ -715,7 +734,7 @@ describe('Server scenario negative tests', () => {
         ['broken', 500]
       ] as const) {
         const checks = await run(`${base}/${p}/mcp`);
-        expect(checks.length).toBe(17);
+        expect(checks.length).toBe(18);
         const schema = checks.find(
           (c) => c.id === 'sep-2127-card-schema-valid'
         );
@@ -737,7 +756,7 @@ describe('Server scenario negative tests', () => {
       await new Promise<void>((r) => probe.close(() => r()));
 
       const checks = await run(`http://localhost:${freePort}/mcp`);
-      expect(checks.length).toBe(17);
+      expect(checks.length).toBe(18);
       const schema = checks.find((c) => c.id === 'sep-2127-card-schema-valid');
       expect(schema?.status).toBe('FAILURE');
       expect(schema?.errorMessage).toMatch(/failed: \S/);

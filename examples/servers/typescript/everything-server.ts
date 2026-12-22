@@ -1258,7 +1258,7 @@ app.get('/mcp/server-card', (req, res) => {
     'Cache-Control': 'public, max-age=3600',
     ETag: etag
   });
-  if (req.get('if-none-match') === etag) {
+  if (req.fresh) {
     res.status(304).end();
     return;
   }
