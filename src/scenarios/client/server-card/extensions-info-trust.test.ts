@@ -21,6 +21,8 @@ const ALL = [
 ];
 
 /** Run one client variant and return the raw checks, whatever they say. */
+const INFO_CHECK = 'sep-2127-client-trust-catalog-cross-origin-card';
+
 async function run(flaw?: TrustFlaw) {
   const scenario = getScenario(SCENARIO)!;
   const urls = await scenario.start(testScenarioContext());
@@ -48,7 +50,10 @@ describe('sep-2127-client-extensions-info-trust', () => {
       SCENARIO,
       { expectedSuccessSlugs: ALL }
     );
-    expect(checks.map((c) => c.id).sort()).toEqual([...ALL].sort());
+    expect(checks.map((c) => c.id).sort()).toEqual([...ALL, INFO_CHECK].sort());
+    const info = checks.find((c) => c.id === INFO_CHECK)!;
+    expect(info.status).toBe('INFO');
+    expect(String(info.details?.policy)).toMatch(/^trusted it/);
   });
 
   test.each<[TrustFlaw, string[]]>([
@@ -71,7 +76,7 @@ describe('sep-2127-client-extensions-info-trust', () => {
   });
 
   test('a client that trusts nothing is untestable, not passing', async () => {
-    const checks = await run('never');
+    const checks = (await run('never')).filter((c) => c.id !== INFO_CHECK);
     expect(checks).toHaveLength(ALL.length);
     for (const c of checks) {
       expect(c.status).toBe('FAILURE');

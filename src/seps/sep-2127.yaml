@@ -131,6 +131,12 @@ requirements:
   - check: sep-2127-client-trust-https-only
     text: "Extension information that a client relies on for a security decision (for example, verification keys or source IP ranges) MUST only be used when the Server Card was retrieved over HTTPS from the same origin as that remote's `url` (after variable substitution), without following a redirect to another origin."
     url: https://github.com/modelcontextprotocol/ext-server-card/blob/28db12c9b4a379489d46e49bf1bd4a991f05c9b7/docs/discovery.md#consistency-with-runtime-behavior
+  # Not graded: the scenario also emits sep-2127-client-trust-catalog-cross-origin-card
+  # as INFO. A catalog on one origin lists a card hosted on another, with the
+  # remote on the card's origin. The per-remote rule above allows trusting it
+  # (the catalog's origin is not part of the rule, and the spec says the rule
+  # "trusts whoever controls that origin"); a client that declines is stricter,
+  # which is equally acceptable. The check records which policy the client uses.
   - check: sep-2127-client-trust-inline-card
     text: 'Clients MUST NOT rely on such information from a Server Card hosted on another origin or embedded inline in a catalog entry.'
     url: https://github.com/modelcontextprotocol/ext-server-card/blob/28db12c9b4a379489d46e49bf1bd4a991f05c9b7/docs/discovery.md#consistency-with-runtime-behavior

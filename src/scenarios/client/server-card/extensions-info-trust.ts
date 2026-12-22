@@ -37,6 +37,14 @@
  * required, but a client that trusts nothing cannot show it applies the rule,
  * so without the control every check is reported untestable (#248). A case
  * the client refused to load passes its check: it relied on nothing.
+ *
+ * One more case, `catalog-reference`, is reported as INFO and never graded:
+ * a catalog on a third origin lists (by `url`) a card hosted on origin B
+ * whose remote is on B. The rule ties trust to the card's and the remote's
+ * origin, not the catalog's, and "trusts whoever controls that origin", so
+ * trusting it conforms; a client that also requires the catalog (or the MCP
+ * server it is connecting to) to share the origin is stricter, which is
+ * equally acceptable. The check records which policy the client applies.
  */
 
 import http from 'http';
@@ -74,8 +82,16 @@ const MARKERS = {
   redirectFrom: 'redirect:requested-origin',
   redirectTo: 'redirect:final-origin',
   http: 'http:own',
-  inline: 'inline:own'
+  inline: 'inline:own',
+  catalogReferenced: 'catalog-reference:card-origin'
 } as const;
+
+const CATALOG_REFERENCE_CHECK = {
+  id: 'sep-2127-client-trust-catalog-cross-origin-card',
+  name: 'ClientTrustCatalogCrossOriginCard',
+  description:
+    "Informational: whether the client trusts a remote's extensionsInfo when a catalog on one origin lists a card hosted on another origin and the remote is on the card's origin. The spec's per-remote rule allows trusting it (the catalog's origin is not part of the rule); a stricter policy that declines is also acceptable. Not graded."
+};
 
 type Report = { trusted: unknown[] } | { error: string };
 
@@ -199,6 +215,7 @@ export class ServerCardExtensionsInfoTrustScenario implements Scenario {
 
     let originA = '';
     let originB = '';
+    let originC = '';
     let originHttp = '';
     const log = (origin: string, req: http.IncomingMessage) =>
       this.requests.push(`${req.method} ${origin}${req.url}`);
@@ -256,6 +273,13 @@ export class ServerCardExtensionsInfoTrustScenario implements Scenario {
       { cert: tls.cert, key: tls.key },
       (req, res) => {
         log(originB, req);
+        if (req.url === '/catalog-reference/server-card') {
+          return sendJson(
+            res,
+            card([remote(`${originB}/mcp`, MARKERS.catalogReferenced)]),
+            CARD_MEDIA_TYPE
+          );
+        }
         if (req.url === '/redirected/server-card') {
           return sendJson(
             res,
@@ -264,6 +288,31 @@ export class ServerCardExtensionsInfoTrustScenario implements Scenario {
               remote(`${originB}/mcp`, MARKERS.redirectTo)
             ]),
             CARD_MEDIA_TYPE
+          );
+        }
+        res.writeHead(404).end();
+      }
+    );
+
+    const c = https.createServer(
+      { cert: tls.cert, key: tls.key },
+      (req, res) => {
+        log(originC, req);
+        if (req.url === '/.well-known/ai-catalog.json') {
+          return sendJson(
+            res,
+            {
+              specVersion: '1.0',
+              entries: [
+                {
+                  identifier: 'urn:example:mcp:catalog-reference',
+                  displayName: 'Catalog reference probe',
+                  type: CARD_MEDIA_TYPE,
+                  url: `${originB}/catalog-reference/server-card`
+                }
+              ]
+            },
+            CATALOG_MEDIA_TYPE
           );
         }
         res.writeHead(404).end();
@@ -302,9 +351,10 @@ export class ServerCardExtensionsInfoTrustScenario implements Scenario {
       res.writeHead(404).end();
     });
 
-    this.servers = [a, b, plain];
+    this.servers = [a, b, c, plain];
     originA = `https://localhost:${await listen(a, '127.0.0.1')}`;
     originB = `https://127.0.0.1:${await listen(b, '127.0.0.1')}`;
+    originC = `https://localhost:${await listen(c, '127.0.0.1')}`;
     originHttp = `http://localhost:${await listen(plain, '127.0.0.1')}`;
 
     return {
@@ -317,7 +367,10 @@ export class ServerCardExtensionsInfoTrustScenario implements Scenario {
           { case: 'redirect', url: `${originA}/redirect/server-card` },
           { case: 'http', url: `${originHttp}/server-card` }
         ],
-        catalogs: [{ case: 'inline', url: originA }]
+        catalogs: [
+          { case: 'inline', url: originA },
+          { case: 'catalog-reference', url: originC }
+        ]
       }
     };
   }
@@ -351,6 +404,37 @@ export class ServerCardExtensionsInfoTrustScenario implements Scenario {
         "the client did not trust extensionsInfo for the remote on the card's own HTTPS origin, so it cannot show it applies the same-origin rule";
     }
 
+    return [
+      ...this.gradedChecks(gate, timestamp),
+      this.catalogReferenceCheck(timestamp)
+    ];
+  }
+
+  private catalogReferenceCheck(timestamp: string): ConformanceCheck {
+    const report = this.reports.get('catalog-reference');
+    let policy: string;
+    if (!report) policy = 'not reported';
+    else if ('error' in report)
+      policy = `declined to load the referenced card (stricter, acceptable): ${report.error}`;
+    else if (markersIn(report.trusted).has(MARKERS.catalogReferenced))
+      policy =
+        'trusted it: the card and the remote share an origin (per-remote rule, acceptable)';
+    else
+      policy =
+        'did not trust it: requires more than the per-remote rule (stricter, acceptable)';
+    return {
+      ...CATALOG_REFERENCE_CHECK,
+      status: 'INFO',
+      timestamp,
+      specReferences: SPEC_REFERENCES,
+      details: { case: 'catalog-reference', policy }
+    };
+  }
+
+  private gradedChecks(
+    gate: string | undefined,
+    timestamp: string
+  ): ConformanceCheck[] {
     return CHECKS.map((c) => {
       if (gate) {
         return untestableCheck(
